@@ -53,7 +53,30 @@ def main() -> int:
     group.add_argument("--random", action="store_true", help="Switch to random wallpaper")
     group.add_argument("--toggle-pause", action="store_true", help="Toggle playback pause")
     group.add_argument("--toggle-mute", action="store_true", help="Toggle audio mute")
+    group.add_argument("--brightness", type=int, metavar="0-100", help="Set screen brightness (0-100)")
+    group.add_argument(
+        "--brightness-up",
+        nargs="?",
+        const=5,
+        type=int,
+        metavar="STEP",
+        help="Increase screen brightness (default: 5%%)",
+    )
+    group.add_argument(
+        "--brightness-down",
+        nargs="?",
+        const=5,
+        type=int,
+        metavar="STEP",
+        help="Decrease screen brightness (default: 5%%)",
+    )
+    group.add_argument("--get-brightness", action="store_true", help="Print display brightness info as JSON")
     group.add_argument("--quit", action="store_true", help="Stop the LiveWall daemon")
+    parser.add_argument(
+        "--section",
+        choices=("display", "playback", "smart", "performance", "system"),
+        help="Open the UI directly to a Settings section",
+    )
     args = parser.parse_args()
 
     if args.daemon:
@@ -87,6 +110,51 @@ def main() -> int:
             send_command("quit")
         return 0
 
+    if args.get_brightness:
+        if is_daemon_running():
+            payload = send_command("get_brightness")
+        else:
+            from livewall.brightness import BrightnessController
+            ctrl = BrightnessController(auto_detect=False)
+            payload = ctrl.refresh_sync()
+        print(json.dumps(payload, indent=2))
+        return 0 if payload.get("available") else 1
+
+    if args.brightness is not None or args.brightness_up is not None or args.brightness_down is not None:
+        if args.brightness is not None and not (0 <= args.brightness <= 100):
+            print("Error: brightness must be between 0 and 100.", file=sys.stderr)
+            return 2
+        if is_daemon_running():
+            if args.brightness is not None:
+                res = send_command("set_brightness", {"value": args.brightness})
+            elif args.brightness_up is not None:
+                res = send_command("step_brightness", {"delta": abs(args.brightness_up)})
+            else:
+                res = send_command("step_brightness", {"delta": -abs(args.brightness_down)})
+            if not res.get("available"):
+                print(res.get("error") or "No controllable display found.", file=sys.stderr)
+                return 1
+            print(json.dumps(res, indent=2))
+            return 0
+        from livewall.brightness import BrightnessController
+        ctrl = BrightnessController(auto_detect=False)
+        info = ctrl.refresh_sync()
+        if not info.get("available"):
+            ctrl.shutdown()
+            print(info.get("error") or "No controllable display found.", file=sys.stderr)
+            return 1
+        if args.brightness is not None:
+            ctrl.set_brightness(args.brightness)
+        elif args.brightness_up is not None:
+            ctrl.step_brightness(abs(args.brightness_up))
+        else:
+            ctrl.step_brightness(-abs(args.brightness_down))
+        ctrl.wait_idle(timeout=8.0)
+        res = ctrl.get_payload()
+        ctrl.shutdown()
+        print(json.dumps(res, indent=2))
+        return 1 if res.get("error") else 0
+
     for flag, cmd in (
         (args.next, "next"),
         (args.prev, "prev"),
@@ -107,7 +175,7 @@ def main() -> int:
             return 1
 
     from livewall.ui_window import main as ui_main
-    return ui_main()
+    return ui_main(initial_section=args.section)
 
 
 if __name__ == "__main__":

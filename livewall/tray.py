@@ -27,6 +27,7 @@ if XApp is None:
     except (ValueError, ImportError):
         pass
 
+from .brightness import BRIGHTNESS_PRESETS
 from .constants import ICON_PATH, INSTALLED_ICON_FILE
 
 logger = logging.getLogger("livewall.tray")
@@ -121,7 +122,13 @@ class TrayController:
             status = "Playing"
         hw = state.get("hwdec_active") or ""
         hw_suffix = f" · {hw.upper()}" if hw and hw != "none" else ""
-        tooltip = f"LiveWall — {title}\n{status}{hw_suffix}"
+        br = state.get("brightness") or {}
+        br_suffix = (
+            f" · Brightness {br['primary']}%"
+            if br.get("available") and br.get("primary") is not None
+            else ""
+        )
+        tooltip = f"LiveWall — {title}\n{status}{hw_suffix}{br_suffix}"
 
         if self._xapp_icon:
             self._xapp_icon.set_tooltip_text(tooltip)
@@ -160,6 +167,31 @@ class TrayController:
         mute_label = "Unmute Audio" if st.get("is_mute") else "Mute Audio"
         menu.append(self._item(pause_label, "toggle_pause"))
         menu.append(self._item(mute_label, "toggle_mute"))
+
+        br = st.get("brightness") or {}
+        br_avail = bool(br.get("available"))
+        br_val = br.get("primary")
+        br_label = f"Brightness ({br_val}%)" if br_avail and br_val is not None else "Brightness"
+        br_root = Gtk.MenuItem(label=br_label)
+        br_menu = Gtk.Menu()
+        if br_avail:
+            br_menu.append(self._item("Increase (+10%)", "step_brightness", {"delta": 10}))
+            br_menu.append(self._item("Decrease (−10%)", "step_brightness", {"delta": -10}))
+            br_menu.append(Gtk.SeparatorMenuItem())
+            for preset_label, preset_val in BRIGHTNESS_PRESETS:
+                lbl = f"{preset_label} ({preset_val}%)"
+                if br_val == preset_val:
+                    lbl = f"✓  {lbl}"
+                br_menu.append(self._item(lbl, "set_brightness", {"value": preset_val}))
+        else:
+            unavail = Gtk.MenuItem(label="No controllable display found")
+            unavail.set_sensitive(False)
+            br_menu.append(unavail)
+        br_menu.append(Gtk.SeparatorMenuItem())
+        br_menu.append(self._item("Display Settings…", "open_ui", {"section": "display"}))
+        br_menu.show_all()
+        br_root.set_submenu(br_menu)
+        menu.append(br_root)
 
         menu.append(Gtk.SeparatorMenuItem())
         menu.append(self._item("Next Wallpaper", "next"))

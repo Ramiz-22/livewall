@@ -21,6 +21,7 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import GLib, Gtk
 
 from . import __version__
+from .brightness import BrightnessController
 from .config import ConfigStore, sync_autostart_entry
 from .constants import (
     APP_ROOT,
@@ -103,10 +104,15 @@ class LiveWallDaemon:
         self._static_sync_gen = 0
         self._audio_fade_gen = 0
         self._static_slot = 0
+        self._tray_refresh_timer: int | None = None
         self._current_hwdec = ""
         self._quitting = False
 
         self.library = LibraryManager(on_item_updated=self._on_library_item_updated)
+        self.brightness = BrightnessController(
+            on_change=self._on_brightness_changed,
+            auto_detect=True,
+        )
         self.windows = WallpaperWindows()
         self.mpv = MpvEngine(
             wid=self.windows.mpv_wid,
@@ -186,6 +192,26 @@ class LiveWallDaemon:
 
     def _on_library_item_updated(self, item: dict[str, Any]) -> None:
         self.ipc.broadcast_event("library_item", item)
+
+    def _on_brightness_changed(self, payload: dict[str, Any]) -> None:
+        if self._quitting:
+            return
+        self.ipc.broadcast_event("brightness", payload)
+        GLib.idle_add(self._schedule_tray_refresh)
+
+    def _schedule_tray_refresh(self) -> bool:
+        if self._quitting:
+            return False
+        if self._tray_refresh_timer is not None:
+            GLib.source_remove(self._tray_refresh_timer)
+        self._tray_refresh_timer = GLib.timeout_add(250, self._run_debounced_tray_refresh)
+        return False
+
+    def _run_debounced_tray_refresh(self) -> bool:
+        self._tray_refresh_timer = None
+        if not self._quitting:
+            self._refresh_tray()
+        return False
 
     def _on_window_state(self, is_max: bool, is_full: bool) -> bool:
         self._smart_max = is_max
@@ -482,6 +508,7 @@ class LiveWallDaemon:
             "effective_muted": self._effective_muted,
             "hwdec_active": self._current_hwdec or (self.mpv.get_property("hwdec-current") or ""),
             "tray_backend": self.tray.backend,
+            "brightness": self.brightness.get_payload(),
             "monitor": {
                 "width": self.windows.width,
                 "height": self.windows.height,
@@ -513,21 +540,26 @@ class LiveWallDaemon:
         favs = [it for it in items if it["favorite"]]
         self.tray.update(self.get_state_payload(), favs)
 
-    def _spawn_ui(self) -> None:
+    def _spawn_ui(self, section: str | None = None) -> None:
         launcher = APP_ROOT / "bin" / "livewall"
+        cmd = [str(launcher), "--ui-only"]
+        if section in ("display", "playback", "smart", "performance", "system"):
+            cmd.extend(["--section", section])
         try:
             subprocess.Popen(
-                [str(launcher), "--ui-only"],
+                cmd,
                 start_new_session=True,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
             )
+            if section:
+                self.ipc.broadcast_event("navigate", {"view": "settings", "tab": section})
         except OSError as exc:
             logger.warning("Failed to spawn UI: %s", exc)
 
     def _handle_tray_action(self, action: str, args: dict[str, Any]) -> None:
         if action == "open_ui":
-            self._spawn_ui()
+            self._spawn_ui(section=args.get("section"))
         elif action == "quit":
             self.shutdown()
         else:
@@ -544,8 +576,26 @@ class LiveWallDaemon:
             return {"items": self.library.get_items(favorites=cfg["favorites"])}
         if cmd == "get_telemetry":
             return self.get_telemetry_payload()
+        if cmd == "get_brightness":
+            return self.brightness.get_payload()
+        if cmd == "refresh_brightness":
+            return self.brightness.request_refresh()
+        if cmd == "set_brightness":
+            return self.brightness.set_brightness(
+                args.get("value"),
+                display_id=args.get("display_id"),
+            )
+        if cmd == "step_brightness":
+            try:
+                delta = int(round(float(args.get("delta", 5))))
+            except (TypeError, ValueError):
+                delta = 5
+            return self.brightness.step_brightness(
+                delta,
+                display_id=args.get("display_id"),
+            )
         if cmd == "open_ui":
-            self._spawn_ui()
+            self._spawn_ui(section=args.get("section"))
             return {"opened": True}
         if cmd == "set_wallpaper":
             path = str(args.get("path", ""))
@@ -751,7 +801,7 @@ class LiveWallDaemon:
 
     def _handle_ipc(self, cmd: str, args: dict[str, Any]) -> dict[str, Any]:
         # Fast read-only calls can execute directly off main thread
-        if cmd in ("ping", "get_state", "get_library", "get_telemetry"):
+        if cmd in ("ping", "get_state", "get_library", "get_telemetry", "get_brightness"):
             return self._dispatch_main(cmd, args)
 
         done = threading.Event()
@@ -784,7 +834,14 @@ class LiveWallDaemon:
         if self._static_debounce_timer is not None:
             GLib.source_remove(self._static_debounce_timer)
             self._static_debounce_timer = None
+        if self._tray_refresh_timer is not None:
+            GLib.source_remove(self._tray_refresh_timer)
+            self._tray_refresh_timer = None
         self._static_sync_gen += 1
+        try:
+            self.brightness.shutdown()
+        except Exception:
+            pass
         try:
             self.smart.stop()
         except Exception:

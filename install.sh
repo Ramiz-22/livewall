@@ -97,24 +97,24 @@ if [ ${#MISSING_REQUIRED[@]} -gt 0 ]; then
 
 Install dependencies for your distribution:
   Ubuntu / Debian / Linux Mint:
-    sudo apt install libmpv2 python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-webkit2-4.1 gir1.2-xapp-1.0 python3-pil python3-xlib python3-psutil ffmpegthumbnailer gstreamer1.0-plugins-base-apps gstreamer1.0-libav pulseaudio-utils
+    sudo apt install libmpv2 python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-webkit2-4.1 gir1.2-xapp-1.0 python3-pil python3-xlib python3-psutil ffmpegthumbnailer gstreamer1.0-plugins-base-apps gstreamer1.0-libav pulseaudio-utils ddcutil
 
   Fedora:
-    sudo dnf install mpv-libs python3-gobject python3-cairo gtk3 webkit2gtk4.1 xapp python3-pillow python3-xlib python3-psutil ffmpegthumbnailer gstreamer1-plugins-base-tools pulseaudio-utils
+    sudo dnf install mpv-libs python3-gobject python3-cairo gtk3 webkit2gtk4.1 xapp python3-pillow python3-xlib python3-psutil ffmpegthumbnailer gstreamer1-plugins-base-tools pulseaudio-utils ddcutil
 
   Arch Linux:
-    sudo pacman -S mpv python-gobject python-cairo gtk3 webkit2gtk-4.1 xapp python-pillow python-xlib python-psutil ffmpegthumbnailer gst-plugins-base libpulse
+    sudo pacman -S mpv python-gobject python-cairo gtk3 webkit2gtk-4.1 xapp python-pillow python-xlib python-psutil ffmpegthumbnailer gst-plugins-base libpulse ddcutil
 HINTS
   exit 1
 fi
 
 OPTIONAL_MISSING=()
-for tool in ffmpegthumbnailer gst-discoverer-1.0 gst-launch-1.0 pactl gio; do
+for tool in ffmpegthumbnailer gst-discoverer-1.0 gst-launch-1.0 pactl gio ddcutil; do
   command -v "$tool" >/dev/null 2>&1 || OPTIONAL_MISSING+=("$tool")
 done
 if [ ${#OPTIONAL_MISSING[@]} -gt 0 ]; then
   echo "Note: optional tools not found (${OPTIONAL_MISSING[*]})."
-  echo "  Install them for thumbnails, video specs/audio checks, smart audio mute, and Trash support."
+  echo "  Install them for thumbnails, video specs/audio checks, smart audio mute, Trash, and external monitor brightness."
 fi
 
 if [ "$CHECK_ONLY" -eq 1 ]; then

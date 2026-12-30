@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "livewall"
-version = "1.0.0"
-description = "Lightweight hardware-accelerated live video wallpaper engine and manager for Linux X11 desktops"
+version = "1.1.0"
+description = "Lightweight hardware-accelerated live video wallpaper and display brightness manager for Linux X11 desktops"
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.10"

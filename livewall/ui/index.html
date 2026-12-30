@@ -133,6 +133,7 @@
 
         <div class="tabs" role="tablist">
           <button class="tab-btn is-active" data-tab="playback">Playback</button>
+          <button class="tab-btn" data-tab="display">Display</button>
           <button class="tab-btn" data-tab="smart">Smart Rules</button>
           <button class="tab-btn" data-tab="performance">Performance</button>
           <button class="tab-btn" data-tab="system">System</button>
@@ -193,6 +194,62 @@
                 <span class="range-val" id="set-afade-val">250ms</span>
               </div>
             </div>
+          </div>
+        </div>
+
+        <!-- Tab: Display -->
+        <div class="tab-panel" data-panel="display">
+          <div class="setting-card">
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">Screen Brightness</div>
+                <div class="setting-desc" id="bright-summary">Detecting displays…</div>
+              </div>
+              <button class="btn-secondary" id="btn-refresh-brightness">Refresh Displays</button>
+            </div>
+
+            <div class="bright-control-block">
+              <div class="bright-slider-row">
+                <button class="step-btn" id="bright-dec" title="Decrease by 5%">−5</button>
+                <input
+                  type="range"
+                  id="bright-master-slider"
+                  class="bright-master-slider"
+                  min="0"
+                  max="100"
+                  value="50"
+                  aria-label="Screen brightness"
+                />
+                <button class="step-btn" id="bright-inc" title="Increase by 5%">+5</button>
+                <div class="num-input-wrap" title="Enter 0–100 (↑/↓ arrows step by 5)">
+                  <input
+                    type="number"
+                    id="bright-master-input"
+                    class="num-input mono"
+                    min="0"
+                    max="100"
+                    step="1"
+                    value="50"
+                    aria-label="Brightness percentage"
+                  />
+                  <span class="num-suffix mono">%</span>
+                </div>
+              </div>
+
+              <div class="preset-row" id="bright-presets"></div>
+            </div>
+
+            <div id="bright-error" class="inline-notice hidden"></div>
+          </div>
+
+          <div class="setting-card hidden" id="bright-monitors-card">
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">Connected Displays</div>
+                <div class="setting-desc">Adjust each monitor independently via DDC/CI or backlight</div>
+              </div>
+            </div>
+            <div id="bright-monitors-list" class="monitor-list"></div>
           </div>
         </div>
 
@@ -365,7 +422,7 @@
             <div class="setting-row">
               <div>
                 <div class="setting-title">About LiveWall</div>
-                <div class="setting-desc mono" id="about-version">v1.0.0 · Native libmpv2 + GTK 3 / WebKit2GTK · X11</div>
+                <div class="setting-desc mono" id="about-version">v1.1.0 · Native libmpv2 + GTK 3 / WebKit2GTK · X11</div>
               </div>
               <button class="btn-danger-ghost" id="btn-quit-engine">Quit Engine</button>
             </div>
@@ -403,6 +460,12 @@
         </div>
 
         <div class="dock-right">
+          <button class="icon-btn" id="dock-bright-btn" title="Display brightness (click for Display Settings)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+          </button>
+          <input type="range" id="dock-brightness" class="bright-slider" min="0" max="100" value="50" aria-label="Brightness" />
+          <span class="bright-label mono" id="dock-bright-val">—</span>
+          <span class="dock-divider" aria-hidden="true"></span>
           <button class="icon-btn" id="dock-mute" title="Mute / Unmute">
             <svg id="dock-icon-vol-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
             <svg id="dock-icon-vol-off" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M11 5L6 9H2v6h4l5 4V5z"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>

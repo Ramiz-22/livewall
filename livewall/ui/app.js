@@ -12,6 +12,8 @@
     settingsTab: "playback",
     pendingTrashPath: null,
     telemetryTimer: null,
+    brightness: null,
+    brightDragUntil: 0,
   };
 
   let reqSeq = 1;
@@ -44,10 +46,26 @@
       const { event, data } = msg.payload;
       if (event === "state") {
         state.app = data;
+        if (data && data.brightness && Date.now() > state.brightDragUntil) {
+          state.brightness = data.brightness;
+        }
         renderDock();
+        renderBrightness();
         renderEngineChip();
         renderSettingsValues();
         updateActiveCardBadges();
+      } else if (event === "brightness") {
+        if (Date.now() > state.brightDragUntil) {
+          state.brightness = data;
+          renderBrightness();
+        }
+      } else if (event === "navigate") {
+        if (data && data.view === "settings") {
+          setView("settings");
+          if (data.tab) selectSettingsTab(data.tab);
+        } else if (data && data.view === "gallery") {
+          setView("gallery");
+        }
       } else if (event === "library") {
         state.items = data.items || [];
         renderAllLibrary();
@@ -547,6 +565,260 @@
     } catch (_) {}
   }
 
+  function backendLabel(backend) {
+    if (backend === "ddcutil") return "DDC/CI";
+    if (backend === "sysfs") return "Backlight";
+    if (backend === "sbc") return "SBC";
+    if (backend === "mixed") return "Mixed";
+    return "Unavailable";
+  }
+
+  function clampBrightness(v) {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return null;
+    return Math.max(0, Math.min(100, Math.round(n)));
+  }
+
+  function setBrightnessOptimistic(value, displayId = null) {
+    const pct = clampBrightness(value);
+    if (pct === null) return;
+    state.brightDragUntil = Date.now() + 350;
+    if (state.brightness && Array.isArray(state.brightness.displays)) {
+      state.brightness.displays.forEach((d) => {
+        if (!displayId || displayId === "all" || d.id === displayId) {
+          d.brightness = pct;
+        }
+      });
+      if (state.brightness.displays.length > 0) {
+        state.brightness.primary = state.brightness.displays[0].brightness;
+      }
+      state.brightness.error = null;
+    }
+    renderBrightness();
+    const args = displayId ? { value: pct, display_id: displayId } : { value: pct };
+    rpc("set_brightness", args).catch((err) => showToast(err.message, "error"));
+  }
+
+  function stepBrightnessOptimistic(delta, displayId = null) {
+    const br = state.brightness;
+    if (!br || !br.available) return;
+    state.brightDragUntil = Date.now() + 350;
+    const step = Number(delta) || 5;
+    if (displayId) {
+      const target = br.displays.find((d) => d.id === displayId);
+      if (target) {
+        target.brightness = Math.max(0, Math.min(100, Math.round(target.brightness + step)));
+      }
+    } else {
+      br.displays.forEach((d) => {
+        d.brightness = Math.max(0, Math.min(100, Math.round(d.brightness + step)));
+      });
+    }
+    if (br.displays.length > 0) {
+      br.primary = br.displays[0].brightness;
+    }
+    renderBrightness();
+    const args = displayId ? { delta: step, display_id: displayId } : { delta: step };
+    rpc("step_brightness", args).catch((err) => showToast(err.message, "error"));
+  }
+
+  function renderBrightness() {
+    const br = state.brightness || (state.app && state.app.brightness) || null;
+    const dockSlider = el("dock-brightness");
+    const dockVal = el("dock-bright-val");
+    const dockBtn = el("dock-bright-btn");
+    const masterSlider = el("bright-master-slider");
+    const masterInput = el("bright-master-input");
+    const decBtn = el("bright-dec");
+    const incBtn = el("bright-inc");
+    const summaryEl = el("bright-summary");
+    const presetsEl = el("bright-presets");
+    const errEl = el("bright-error");
+    const monitorsCard = el("bright-monitors-card");
+    const monitorsList = el("bright-monitors-list");
+
+    const available = !!(br && br.available && br.displays && br.displays.length > 0);
+    const primary = available ? Number(br.primary ?? br.displays[0].brightness) : 50;
+    const displays = (br && br.displays) || [];
+    const presets = (br && br.presets) || [
+      { label: "Night", value: 15 },
+      { label: "Reading", value: 40 },
+      { label: "Balanced", value: 65 },
+      { label: "Day", value: 85 },
+      { label: "Max", value: 100 },
+    ];
+
+    // Dock controls
+    dockSlider.disabled = !available;
+    if (available) {
+      dockSlider.value = String(primary);
+      dockVal.textContent = `${primary}%`;
+      dockBtn.title = `${displays[0].name} · Brightness ${primary}% (click for Display Settings)`;
+    } else {
+      dockVal.textContent = "—";
+      dockBtn.title = br && !br.initialized ? "Detecting displays…" : "No controllable display found";
+    }
+
+    // Settings -> Display controls
+    masterSlider.disabled = !available;
+    masterInput.disabled = !available;
+    decBtn.disabled = !available;
+    incBtn.disabled = !available;
+    if (available) {
+      masterSlider.value = String(primary);
+      if (document.activeElement !== masterInput) {
+        masterInput.value = String(primary);
+      }
+      if (displays.length === 1) {
+        const d = displays[0];
+        const parts = [d.name];
+        if (d.connector) parts.push(d.connector);
+        parts.push(backendLabel(d.backend));
+        summaryEl.textContent = parts.join(" · ");
+      } else {
+        summaryEl.textContent = `${displays.length} connected displays · slider applies to all`;
+      }
+    } else {
+      summaryEl.textContent =
+        br && !br.initialized ? "Detecting displays…" : "No controllable display detected";
+    }
+
+    // Presets
+    presetsEl.innerHTML = "";
+    presets.forEach((p) => {
+      const btn = document.createElement("button");
+      btn.className = `preset-pill ${available && primary === p.value ? "is-active" : ""}`;
+      btn.disabled = !available;
+      btn.textContent = `${p.label} · ${p.value}%`;
+      btn.onclick = () => setBrightnessOptimistic(p.value, null);
+      presetsEl.appendChild(btn);
+    });
+
+    // Notice / error
+    const errText = br && br.error ? String(br.error) : "";
+    if (errText) {
+      errEl.textContent = errText;
+      errEl.classList.remove("hidden");
+    } else {
+      errEl.classList.add("hidden");
+      errEl.textContent = "";
+    }
+
+    // Per-monitor cards (shown when multiple displays are present)
+    if (displays.length > 1) {
+      monitorsCard.classList.remove("hidden");
+      monitorsList.innerHTML = "";
+      displays.forEach((d) => {
+        const row = document.createElement("div");
+        row.className = "monitor-row";
+
+        const meta = document.createElement("div");
+        meta.className = "monitor-meta";
+        const name = document.createElement("span");
+        name.className = "monitor-name";
+        name.textContent = d.name;
+
+        const badges = document.createElement("div");
+        badges.className = "monitor-badges";
+        if (d.connector) {
+          const c = document.createElement("span");
+          c.className = "meta-pill";
+          c.textContent = d.connector;
+          badges.appendChild(c);
+        }
+        const b = document.createElement("span");
+        b.className = "meta-pill";
+        b.textContent = backendLabel(d.backend);
+        badges.appendChild(b);
+
+        meta.appendChild(name);
+        meta.appendChild(badges);
+
+        const ctrl = document.createElement("div");
+        ctrl.className = "bright-slider-row";
+
+        const dDec = document.createElement("button");
+        dDec.className = "step-btn";
+        dDec.textContent = "−5";
+        dDec.onclick = () => stepBrightnessOptimistic(-5, d.id);
+
+        const dSlider = document.createElement("input");
+        dSlider.type = "range";
+        dSlider.className = "bright-master-slider";
+        dSlider.min = "0";
+        dSlider.max = "100";
+        dSlider.value = String(d.brightness);
+        dSlider.setAttribute("aria-label", `${d.name} brightness`);
+
+        const dInc = document.createElement("button");
+        dInc.className = "step-btn";
+        dInc.textContent = "+5";
+        dInc.onclick = () => stepBrightnessOptimistic(5, d.id);
+
+        const wrap = document.createElement("div");
+        wrap.className = "num-input-wrap";
+        const dInput = document.createElement("input");
+        dInput.type = "number";
+        dInput.className = "num-input mono";
+        dInput.min = "0";
+        dInput.max = "100";
+        dInput.step = "1";
+        dInput.value = String(d.brightness);
+        const suf = document.createElement("span");
+        suf.className = "num-suffix mono";
+        suf.textContent = "%";
+        wrap.appendChild(dInput);
+        wrap.appendChild(suf);
+
+        let dTimer = null;
+        dSlider.addEventListener("input", (e) => {
+          const v = Number(e.target.value);
+          dInput.value = String(v);
+          state.brightDragUntil = Date.now() + 350;
+          clearTimeout(dTimer);
+          dTimer = setTimeout(() => setBrightnessOptimistic(v, d.id), 40);
+        });
+        dInput.addEventListener("keydown", (e) => {
+          if (e.key === "ArrowUp") {
+            e.preventDefault();
+            stepBrightnessOptimistic(5, d.id);
+          } else if (e.key === "ArrowDown") {
+            e.preventDefault();
+            stepBrightnessOptimistic(-5, d.id);
+          } else if (e.key === "Enter") {
+            e.preventDefault();
+            setBrightnessOptimistic(dInput.value, d.id);
+            dInput.blur();
+          }
+        });
+        dInput.addEventListener("change", () => setBrightnessOptimistic(dInput.value, d.id));
+
+        ctrl.appendChild(dDec);
+        ctrl.appendChild(dSlider);
+        ctrl.appendChild(dInc);
+        ctrl.appendChild(wrap);
+        row.appendChild(meta);
+        row.appendChild(ctrl);
+        monitorsList.appendChild(row);
+      });
+    } else {
+      monitorsCard.classList.add("hidden");
+      monitorsList.innerHTML = "";
+    }
+  }
+
+  function selectSettingsTab(tab) {
+    state.settingsTab = tab;
+    document.querySelectorAll(".tab-btn").forEach((b) => {
+      b.classList.toggle("is-active", b.dataset.tab === tab);
+    });
+    document.querySelectorAll(".tab-panel").forEach((p) => {
+      p.classList.toggle("is-active", p.dataset.panel === tab);
+    });
+    if (tab === "display") renderBrightness();
+    pollTelemetry();
+  }
+
   function setView(view) {
     state.view = view;
     el("gallery-view").classList.toggle("hidden", view !== "gallery");
@@ -554,6 +826,7 @@
     updateNavActive();
     if (view === "settings") {
       renderSettingsValues();
+      renderBrightness();
       renderFolders();
       pollTelemetry();
       if (!state.telemetryTimer) {
@@ -689,16 +962,60 @@
     });
     el("dock-fit").addEventListener("change", (e) => rpc("set_fit_mode", { fit_mode: e.target.value }));
 
+    // Dock & Settings brightness controls
+    el("dock-bright-btn").onclick = () => {
+      setView("settings");
+      selectSettingsTab("display");
+    };
+    let dockBrightTimer = null;
+    el("dock-brightness").addEventListener("input", (e) => {
+      const val = Number(e.target.value);
+      el("dock-bright-val").textContent = `${val}%`;
+      state.brightDragUntil = Date.now() + 350;
+      clearTimeout(dockBrightTimer);
+      dockBrightTimer = setTimeout(() => setBrightnessOptimistic(val, null), 40);
+    });
+
+    let masterBrightTimer = null;
+    el("bright-master-slider").addEventListener("input", (e) => {
+      const val = Number(e.target.value);
+      el("bright-master-input").value = String(val);
+      el("dock-brightness").value = String(val);
+      el("dock-bright-val").textContent = `${val}%`;
+      state.brightDragUntil = Date.now() + 350;
+      clearTimeout(masterBrightTimer);
+      masterBrightTimer = setTimeout(() => setBrightnessOptimistic(val, null), 40);
+    });
+    el("bright-dec").onclick = () => stepBrightnessOptimistic(-5, null);
+    el("bright-inc").onclick = () => stepBrightnessOptimistic(5, null);
+    el("bright-master-input").addEventListener("keydown", (e) => {
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        stepBrightnessOptimistic(5, null);
+      } else if (e.key === "ArrowDown") {
+        e.preventDefault();
+        stepBrightnessOptimistic(-5, null);
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        setBrightnessOptimistic(e.target.value, null);
+        e.target.blur();
+      }
+    });
+    el("bright-master-input").addEventListener("change", (e) => {
+      setBrightnessOptimistic(e.target.value, null);
+    });
+    el("btn-refresh-brightness").onclick = async () => {
+      try {
+        await rpc("refresh_brightness");
+        showToast("Refreshing displays…");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    };
+
     // Settings tabs
     document.querySelectorAll(".tab-btn").forEach((btn) => {
-      btn.onclick = () => {
-        state.settingsTab = btn.dataset.tab;
-        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("is-active", b === btn));
-        document.querySelectorAll(".tab-panel").forEach((p) => {
-          p.classList.toggle("is-active", p.dataset.panel === state.settingsTab);
-        });
-        pollTelemetry();
-      };
+      btn.onclick = () => selectSettingsTab(btn.dataset.tab);
     });
 
     // Segmented controls
@@ -788,10 +1105,12 @@
     try {
       const [appState, lib] = await Promise.all([rpc("get_state"), rpc("get_library")]);
       state.app = appState;
+      state.brightness = appState.brightness || null;
       state.items = (lib && lib.items) || [];
       state.sortBy = appState.sort_by || "name";
       el("sort-select").value = state.sortBy;
       renderAllLibrary();
+      renderBrightness();
       renderEngineChip();
       renderSettingsValues();
       updateNavActive();

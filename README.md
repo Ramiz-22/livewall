@@ -1,7 +1,7 @@
 <div align="center">
   <img src="assets/livewall.svg" width="84" height="84" alt="LiveWall icon" />
   <h1>LiveWall</h1>
-  <p><strong>Lightweight, hardware-accelerated live video wallpaper engine &amp; manager for Linux X11 desktops.</strong></p>
+  <p><strong>Lightweight, hardware-accelerated live video wallpaper &amp; display brightness manager for Linux X11 desktops.</strong></p>
 
   <p>
     <a href="https://github.com/Ramiz-22/livewall/actions/workflows/ci.yml"><img src="https://github.com/Ramiz-22/livewall/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
@@ -17,9 +17,9 @@ LiveWall replaces heavy sandboxed/VLC-based wallpaper tools with a native **`lib
 
 ## Screenshots
 
-| Gallery (Minimal Studio Dark) | Settings & Live Hardware Telemetry |
-| :---: | :---: |
-| ![LiveWall Gallery](docs/screenshots/gallery.png) | ![LiveWall Settings](docs/screenshots/settings.png) |
+| Gallery (Minimal Studio Dark) | Display Brightness Control | Settings &amp; Live Telemetry |
+| :---: | :---: | :---: |
+| ![LiveWall Gallery](docs/screenshots/gallery.png) | ![LiveWall Display](docs/screenshots/display.png) | ![LiveWall Settings](docs/screenshots/settings.png) |
 
 ---
 
@@ -34,7 +34,8 @@ LiveWall replaces heavy sandboxed/VLC-based wallpaper tools with a native **`lib
   - **Smart Mute** when a window is maximized or when another app plays audio via PipeWire/PulseAudio (`pactl`).
   - **Real Audio Detection** — Scans audio tracks with GStreamer (`peak > -60 dB`) so dummy silent AAC tracks aren't falsely marked as *With Audio*.
   - **Blurred Static Wallpaper Sync** — Keeps Cinnamon, GNOME (light & dark URI), MATE, or XFCE backgrounds matched to the active video for lock screens and startup.
-- **Quick-Switch System Tray** — Native tray menu (`Pause/Resume`, `Mute/Unmute`, `Next`, `Previous`, `Random`, `Favorites` submenu) with automatic fallback: `XApp.StatusIcon` → `AyatanaAppIndicator3` → `Gtk.StatusIcon`.
+- **Unified Display Brightness Control** — Adjust external monitors over DDC/CI (`ddcutil`), built-in laptop panels (`/sys/class/backlight`), or optional `screen_brightness_control` directly from the bottom dock slider, the **Settings → Display** tab (presets, numeric 0–100 input with `↑`/`↓` ±5 steps, per-monitor sliders), the **System Tray**, or CLI flags. Rapid slider drags are coalesced on a background worker so I2C calls never lag the UI.
+- **Quick-Switch System Tray** — Native tray menu (`Pause/Resume`, `Mute/Unmute`, `Brightness` submenu with ±10% steps & presets, `Next`, `Previous`, `Random`, `Favorites` submenu) with automatic fallback: `XApp.StatusIcon` → `AyatanaAppIndicator3` → `Gtk.StatusIcon`.
 - **Performance Profiles** — Switch live between `Eco` (30 FPS cap), `Balanced` (native FPS), and `Ultra` (high-quality `spline36` / `ewa_lanczos`), plus custom FPS cap and decoder override.
 - **NVIDIA X11 Friendly** — Disables WebKit2GTK DMA-BUF GPU thrashing (`WEBKIT_DISABLE_DMABUF_RENDERER=1`) so the UI stays crisp, scrollable, and low-CPU on NVIDIA proprietary drivers.
 
@@ -48,24 +49,24 @@ LiveWall runs on **X11** sessions (tested on **Linux Mint 22.3 / Cinnamon 6.6.9*
 ```bash
 sudo apt install libmpv2 python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-webkit2-4.1 \
   gir1.2-xapp-1.0 python3-pil python3-xlib python3-psutil \
-  ffmpegthumbnailer gstreamer1.0-plugins-base-apps gstreamer1.0-libav pulseaudio-utils
+  ffmpegthumbnailer gstreamer1.0-plugins-base-apps gstreamer1.0-libav pulseaudio-utils ddcutil
 ```
 
 ### Fedora
 ```bash
 sudo dnf install mpv-libs python3-gobject python3-cairo gtk3 webkit2gtk4.1 \
   xapp python3-pillow python3-xlib python3-psutil \
-  ffmpegthumbnailer gstreamer1-plugins-base-tools pulseaudio-utils
+  ffmpegthumbnailer gstreamer1-plugins-base-tools pulseaudio-utils ddcutil
 ```
 
 ### Arch Linux
 ```bash
 sudo pacman -S mpv python-gobject python-cairo gtk3 webkit2gtk-4.1 \
   xapp python-pillow python-xlib python-psutil \
-  ffmpegthumbnailer gst-plugins-base libpulse
+  ffmpegthumbnailer gst-plugins-base libpulse ddcutil
 ```
 
-*(Note: `gir1.2-xapp-1.0` / `xapp` is optional outside Cinnamon; LiveWall automatically falls back to `AyatanaAppIndicator3` or `Gtk.StatusIcon`.)*
+*(Note: `gir1.2-xapp-1.0` / `xapp` is optional outside Cinnamon; LiveWall falls back to `AyatanaAppIndicator3` or `Gtk.StatusIcon`. `ddcutil` is optional and only needed for external monitor DDC/CI brightness control.)*
 
 ---
 
@@ -97,11 +98,16 @@ livewall --status        # Print live state and telemetry as JSON
 livewall --next          # Switch to next wallpaper
 livewall --prev          # Switch to previous wallpaper
 livewall --random        # Switch to random wallpaper
-livewall --toggle-pause  # Pause or resume playback
-livewall --toggle-mute   # Mute or unmute audio
-livewall --restore-static # Restore original static desktop wallpaper
-livewall --version       # Show version
-livewall --quit          # Stop background daemon cleanly
+livewall --toggle-pause     # Pause or resume playback
+livewall --toggle-mute      # Mute or unmute audio
+livewall --brightness 65    # Set screen brightness (0-100)
+livewall --brightness-up    # Increase brightness (optional STEP, default 5)
+livewall --brightness-down  # Decrease brightness (optional STEP, default 5)
+livewall --get-brightness   # Print detected displays & brightness as JSON
+livewall --section display  # Open UI directly to Display Settings
+livewall --restore-static   # Restore original static desktop wallpaper
+livewall --version          # Show version
+livewall --quit             # Stop background daemon cleanly
 ```
 
 ---
@@ -114,11 +120,12 @@ livewall-ui (on-demand GTK 3 + WebKit2GTK 4.1)
   └── Unix Socket JSON-RPC ($XDG_RUNTIME_DIR/livewall.sock, mode 0600)
           │
 livewall-daemon (always-on lightweight engine)
-  ├── MpvEngine          (ctypes -> libmpv.so.2, NVDEC / VA-API)
-  ├── WallpaperWindows   (click-through X11 window below desktop icons + RGBA crossfade)
-  ├── SmartMonitor       (X11 active workspace coverage + pactl audio watcher)
-  ├── TrayController     (XApp / AyatanaAppIndicator3 / Gtk.StatusIcon)
-  └── LibraryManager     (multi-folder scanner, ffmpegthumbnailer, audio loudness check)
+  ├── MpvEngine            (ctypes -> libmpv.so.2, NVDEC / VA-API)
+  ├── BrightnessController (DDC/CI via ddcutil, sysfs backlight, coalesced async writes)
+  ├── WallpaperWindows     (click-through X11 window below desktop icons + RGBA crossfade)
+  ├── SmartMonitor         (X11 active workspace coverage + pactl audio watcher)
+  ├── TrayController       (XApp / AyatanaAppIndicator3 / Gtk.StatusIcon)
+  └── LibraryManager       (multi-folder scanner, ffmpegthumbnailer, audio loudness check)
 ```
 
 ### Configuration & Logs

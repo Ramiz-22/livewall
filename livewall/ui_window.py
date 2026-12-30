@@ -76,10 +76,11 @@ def _remove_pid_file() -> None:
 class LiveWallUIWindow:
     """On-demand desktop gallery & settings UI communicating with livewall-daemon over IPC."""
 
-    def __init__(self) -> None:
+    def __init__(self, initial_section: str | None = None) -> None:
         ensure_runtime_dirs()
         self._stop_events = threading.Event()
         self._sub_thread: threading.Thread | None = None
+        self._initial_section = initial_section
         self._closing = False
 
         self.window = Gtk.Window(title=APP_NAME)
@@ -141,6 +142,7 @@ class LiveWallUIWindow:
         self.window.connect("delete-event", self._on_delete_event)
         self.window.connect("destroy", self._on_destroy)
         self.window.add(self.webview)
+        self.webview.connect("load-changed", self._on_load_changed)
 
         index_uri = (UI_DIR / "index.html").resolve().as_uri()
         self.webview.load_uri(index_uri)
@@ -324,6 +326,16 @@ class LiveWallUIWindow:
 
         threading.Thread(target=_worker, daemon=True).start()
 
+    def _on_load_changed(self, _webview: WebKit2.WebView, load_event: WebKit2.LoadEvent) -> None:
+        if load_event == WebKit2.LoadEvent.FINISHED and self._initial_section:
+            section = self._initial_section
+            self._initial_section = None
+            if section in ("display", "playback", "smart", "performance", "system"):
+                self._emit_js(
+                    "event",
+                    {"event": "navigate", "data": {"view": "settings", "tab": section}},
+                )
+
     def _on_delete_event(self, *_args) -> bool:
         self._closing = True
         self._stop_events.set()
@@ -345,13 +357,13 @@ class LiveWallUIWindow:
         Gtk.main_quit()
 
 
-def main() -> int:
+def main(initial_section: str | None = None) -> int:
     ensure_runtime_dirs()
     if _try_focus_existing_ui():
         return 0
     _write_pid_file()
 
-    app = LiveWallUIWindow()
+    app = LiveWallUIWindow(initial_section=initial_section)
 
     def _on_sigusr1(_signum, _frame):
         GLib.idle_add(app.focus)
