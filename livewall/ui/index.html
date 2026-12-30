@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LiveWall</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Left Sidebar -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none">
+            <rect x="2.5" y="4" width="19" height="16" rx="3.5" stroke="currentColor" stroke-width="1.7"/>
+            <path d="M10 8.8L15.4 12L10 15.2V8.8Z" fill="#3B82F6"/>
+          </svg>
+        </div>
+        <span class="brand-name">LiveWall</span>
+        <span class="brand-badge" id="library-count">0</span>
+      </div>
+
+      <nav class="nav-group" aria-label="Library filters">
+        <div class="nav-label">Library</div>
+        <button class="nav-item is-active" data-filter="all">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span>All Wallpapers</span>
+          <span class="nav-count" data-count="all">0</span>
+        </button>
+        <button class="nav-item" data-filter="favorites">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 20.4l-1.35-1.23C5.4 14.4 2 11.32 2 7.5 2 4.42 4.42 2 7.5 2c1.74 0 3.41.81 4.5 2.09C13.09 2.81 14.76 2 16.5 2 19.58 2 22 4.42 22 7.5c0 3.82-3.4 6.9-8.65 11.67L12 20.4z"/></svg>
+          <span>Favorites</span>
+          <span class="nav-count" data-count="favorites">0</span>
+        </button>
+        <button class="nav-item" data-filter="4k">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M8.5 9.5v5M6.5 9.5v2.5h4M14 9.5v5M17.5 9.5L14.3 12l3.4 2.5"/></svg>
+          <span>4K Ultra HD</span>
+          <span class="nav-count" data-count="4k">0</span>
+        </button>
+        <button class="nav-item" data-filter="audio">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          <span>With Audio</span>
+          <span class="nav-count" data-count="audio">0</span>
+        </button>
+      </nav>
+
+      <div class="nav-group folders-group">
+        <div class="nav-label-row">
+          <span class="nav-label">Folders</span>
+          <button class="icon-btn-xs" id="btn-add-folder" title="Add folder">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+        </div>
+        <div id="folders-list" class="folders-list"></div>
+      </div>
+
+      <div class="sidebar-footer">
+        <button class="nav-item" id="btn-open-settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 .99-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>Settings</span>
+        </button>
+
+        <div class="engine-chip" id="engine-chip" title="Playback engine status">
+          <span class="status-dot" id="engine-dot"></span>
+          <span id="engine-label">Starting…</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Column -->
+    <main class="main-col">
+      <!-- Top Bar -->
+      <header class="topbar">
+        <div class="search-wrap">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <input id="search-input" type="text" placeholder="Search wallpapers…" autocomplete="off" spellcheck="false" />
+          <kbd class="search-kbd">/</kbd>
+        </div>
+
+        <div class="topbar-actions">
+          <select id="sort-select" class="select-ctrl" aria-label="Sort wallpapers">
+            <option value="name">Sort: Name</option>
+            <option value="recent">Sort: Recent</option>
+            <option value="resolution">Sort: Resolution</option>
+            <option value="size">Sort: Size</option>
+          </select>
+
+          <button class="btn-ghost" id="btn-rescan" title="Rescan folders">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
+          </button>
+
+          <button class="btn-ghost" id="btn-random-top" title="Random wallpaper">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+            <span>Shuffle</span>
+          </button>
+
+          <button class="btn-primary" id="btn-import">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+            <span>Import</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Gallery Canvas -->
+      <section class="gallery-scroll" id="gallery-view">
+        <div class="view-header">
+          <div>
+            <h1 id="view-title">All Wallpapers</h1>
+            <p class="view-sub" id="view-subtitle">Click any card to switch instantly</p>
+          </div>
+        </div>
+        <div id="grid" class="wallpaper-grid"></div>
+        <div id="empty-state" class="empty-state hidden">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 15l3-3 2 2 3-4 2 5"/></svg>
+          <p id="empty-title">No wallpapers found</p>
+          <span id="empty-sub">Import videos or drag &amp; drop MP4, MKV, or WebM files here.</span>
+        </div>
+      </section>
+
+      <!-- Settings View -->
+      <section class="settings-scroll hidden" id="settings-view">
+        <div class="settings-header">
+          <div>
+            <h1>Settings</h1>
+            <p class="view-sub">Hardware-accelerated playback, smart automation, and system integration</p>
+          </div>
+          <button class="btn-ghost" id="btn-close-settings">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M15 18l-6-6 6-6"/></svg>
+            <span>Back to Gallery</span>
+          </button>
+        </div>
+
+        <div class="tabs" role="tablist">
+          <button class="tab-btn is-active" data-tab="playback">Playback</button>
+          <button class="tab-btn" data-tab="smart">Smart Rules</button>
+          <button class="tab-btn" data-tab="performance">Performance</button>
+          <button class="tab-btn" data-tab="system">System</button>
+        </div>
+
+        <!-- Tab: Playback -->
+        <div class="tab-panel is-active" data-panel="playback">
+          <div class="setting-card">
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">Scaling / Fit Mode</div>
+                <div class="setting-desc" id="fit-mode-desc">How videos adapt to your display</div>
+              </div>
+              <div class="segmented" id="seg-fit">
+                <button data-value="cover">Cover</button>
+                <button data-value="contain">Contain</button>
+                <button data-value="stretch">Stretch</button>
+              </div>
+            </div>
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">Playback Speed</div>
+                <div class="setting-desc">Adjust motion tempo without altering the video</div>
+              </div>
+              <select id="set-speed" class="select-ctrl">
+                <option value="0.5">0.5× (Half)</option>
+                <option value="0.75">0.75×</option>
+                <option value="1">1.0× (Normal)</option>
+                <option value="1.25">1.25×</option>
+                <option value="1.5">1.5×</option>
+                <option value="2">2.0× (Fast)</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">Loop Wallpaper</div>
+                <div class="setting-desc">Continuously repeat the active video</div>
+              </div>
+              <label class="switch"><input type="checkbox" id="set-loop" /><span></span></label>
+            </div>
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">Crossfade Duration</div>
+                <div class="setting-desc">Smooth snapshot dissolve when switching wallpapers</div>
+              </div>
+              <div class="range-group">
+                <input type="range" id="set-fade" min="0" max="2" step="0.1" />
+                <span class="range-val" id="set-fade-val">0.5s</span>
+              </div>
+            </div>
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">Audio Fade Time</div>
+                <div class="setting-desc">Smooth ramp on pause, resume, and mute</div>
+              </div>
+              <div class="range-group">
+                <input type="range" id="set-afade" min="0" max="1000" step="50" />
+                <span class="range-val" id="set-afade-val">250ms</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab: Smart Rules -->
+        <div class="tab-panel" data-panel="smart">
+          <div class="setting-card">
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">Smart Pause on Maximized / Fullscreen</div>
+                <div class="setting-desc">Automatically free GPU &amp; CPU while a window covers your desktop</div>
+              </div>
+              <label class="switch"><input type="checkbox" id="set-smart-pause" /><span></span></label>
+            </div>
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">Smart Pause Behavior</div>
+                <div class="setting-desc">Freeze the current video frame or hide it to show static wallpaper</div>
+              </div>
+              <div class="segmented" id="seg-pause-mode">
+                <button data-value="freeze">Freeze Frame</button>
+                <button data-value="static">Static Wallpaper</button>
+              </div>
+            </div>
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">Smart Mute on Maximized Window</div>
+                <div class="setting-desc">Silence wallpaper audio when working inside a maximized app</div>
+              </div>
+              <label class="switch"><input type="checkbox" id="set-smart-mute-max" /><span></span></label>
+            </div>
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">Smart Mute When Other Apps Play Audio</div>
+                <div class="setting-desc">Uses PipeWire/PulseAudio to duck LiveWall during music or video playback</div>
+              </div>
+              <label class="switch"><input type="checkbox" id="set-smart-mute-audio" /><span></span></label>
+            </div>
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">Sync Blurred Static Wallpaper</div>
+                <div class="setting-desc">Matches your desktop's lock screen, overview, and startup background to the active video</div>
+              </div>
+              <label class="switch"><input type="checkbox" id="set-sync-static" /><span></span></label>
+            </div>
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">Static Wallpaper Blur Radius</div>
+                <div class="setting-desc">Gaussian blur intensity for the synced background</div>
+              </div>
+              <div class="range-group">
+                <input type="range" id="set-blur" min="0" max="24" step="1" />
+                <span class="range-val" id="set-blur-val">8px</span>
+              </div>
+            </div>
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">Manual Refresh</div>
+                <div class="setting-desc">Re-generate the blurred desktop image from the current wallpaper</div>
+              </div>
+              <button class="btn-secondary" id="btn-sync-now">Sync Now</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab: Performance -->
+        <div class="tab-panel" data-panel="performance">
+          <div class="telemetry-grid">
+            <div class="metric-box">
+              <span class="metric-label">HW Decoder</span>
+              <span class="metric-value mono" id="tel-hwdec">—</span>
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">Resolution</span>
+              <span class="metric-value mono" id="tel-res">—</span>
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">Active FPS</span>
+              <span class="metric-value mono" id="tel-fps">—</span>
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">Dropped</span>
+              <span class="metric-value mono" id="tel-drop">0</span>
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">Engine RAM</span>
+              <span class="metric-value mono" id="tel-ram">—</span>
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">Engine CPU</span>
+              <span class="metric-value mono" id="tel-cpu">—</span>
+            </div>
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">Performance Profile</div>
+                <div class="setting-desc">Real-time 4K optimization without touching your original video files</div>
+              </div>
+              <div class="segmented" id="seg-perf">
+                <button data-value="eco">Eco</button>
+                <button data-value="balanced">Balanced</button>
+                <button data-value="ultra">Ultra</button>
+              </div>
+            </div>
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">Hardware Decoding Backend</div>
+                <div class="setting-desc">Auto tries NVDEC (NVIDIA) and VA-API (Intel/AMD) first</div>
+              </div>
+              <select id="set-hwdec" class="select-ctrl">
+                <option value="auto">Auto (NVDEC / VA-API)</option>
+                <option value="nvdec">NVDEC (NVIDIA)</option>
+                <option value="nvdec-copy">NVDEC (Copy-Back)</option>
+                <option value="vaapi">VA-API (Intel / AMD)</option>
+                <option value="vaapi-copy">VA-API (Copy-Back)</option>
+                <option value="vdpau">VDPAU</option>
+                <option value="no">Software (CPU)</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">FPS Cap</div>
+                <div class="setting-desc">Cap 4K 60fps videos to reduce GPU load (Eco defaults to 30 FPS)</div>
+              </div>
+              <select id="set-fps-cap" class="select-ctrl">
+                <option value="0">Uncapped (Native)</option>
+                <option value="60">60 FPS</option>
+                <option value="30">30 FPS</option>
+                <option value="24">24 FPS</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab: System -->
+        <div class="tab-panel" data-panel="system">
+          <div class="setting-card">
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">Launch on Login</div>
+                <div class="setting-desc">Start LiveWall quietly in the background when your desktop session starts</div>
+              </div>
+              <label class="switch"><input type="checkbox" id="set-autostart" /><span></span></label>
+            </div>
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">Show System Tray Icon</div>
+                <div class="setting-desc">Quick Next / Prev / Random / Favorites menu in your system panel</div>
+              </div>
+              <label class="switch"><input type="checkbox" id="set-tray" /><span></span></label>
+            </div>
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">Watched Folders</div>
+                <div class="setting-desc">Folders automatically scanned for live wallpaper videos</div>
+              </div>
+              <button class="btn-secondary" id="btn-add-folder-settings">Add Folder</button>
+            </div>
+            <div id="settings-folders-list" class="settings-folders"></div>
+          </div>
+
+          <div class="setting-card">
+            <div class="setting-row">
+              <div>
+                <div class="setting-title">About LiveWall</div>
+                <div class="setting-desc mono" id="about-version">v1.0.0 · Native libmpv2 + GTK 3 / WebKit2GTK · X11</div>
+              </div>
+              <button class="btn-danger-ghost" id="btn-quit-engine">Quit Engine</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Bottom Now-Playing Dock -->
+      <footer class="dock">
+        <div class="dock-left">
+          <div class="dock-thumb" id="dock-thumb"></div>
+          <div class="dock-meta">
+            <div class="dock-title" id="dock-title">No wallpaper selected</div>
+            <div class="dock-specs mono" id="dock-specs">—</div>
+          </div>
+          <button class="icon-btn" id="dock-fav" title="Toggle Favorite">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 20.4l-1.35-1.23C5.4 14.4 2 11.32 2 7.5 2 4.42 4.42 2 7.5 2c1.74 0 3.41.81 4.5 2.09C13.09 2.81 14.76 2 16.5 2 19.58 2 22 4.42 22 7.5c0 3.82-3.4 6.9-8.65 11.67L12 20.4z"/></svg>
+          </button>
+        </div>
+
+        <div class="dock-center">
+          <button class="icon-btn" id="dock-prev" title="Previous wallpaper">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg>
+          </button>
+          <button class="play-btn" id="dock-play" title="Play / Pause (Space)">
+            <svg id="dock-icon-pause" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+            <svg id="dock-icon-play" class="hidden" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+          </button>
+          <button class="icon-btn" id="dock-next" title="Next wallpaper">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+          </button>
+          <button class="icon-btn" id="dock-random" title="Random wallpaper">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+          </button>
+        </div>
+
+        <div class="dock-right">
+          <button class="icon-btn" id="dock-mute" title="Mute / Unmute">
+            <svg id="dock-icon-vol-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+            <svg id="dock-icon-vol-off" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M11 5L6 9H2v6h4l5 4V5z"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+          </button>
+          <input type="range" id="dock-volume" class="vol-slider" min="0" max="100" value="50" aria-label="Volume" />
+          <span class="vol-label mono" id="dock-vol-val">50%</span>
+          <select id="dock-fit" class="select-ctrl compact" aria-label="Fit mode" title="Fit mode">
+            <option value="cover">Cover</option>
+            <option value="contain">Contain</option>
+            <option value="stretch">Stretch</option>
+          </select>
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <!-- Drag & Drop Overlay -->
+  <div id="drop-overlay" class="drop-overlay hidden">
+    <div class="drop-box">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      <div class="drop-title">Drop videos to import</div>
+      <div class="drop-sub">MP4, MKV, WebM, MOV, AVI</div>
+    </div>
+  </div>
+
+  <!-- Confirm Trash Modal -->
+  <div id="confirm-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h3>Move to Trash?</h3>
+      <p id="confirm-text">This wallpaper will be moved to your system Trash.</p>
+      <div class="modal-actions">
+        <button class="btn-secondary" id="confirm-cancel">Cancel</button>
+        <button class="btn-danger" id="confirm-ok">Move to Trash</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

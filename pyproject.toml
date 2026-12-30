@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "livewall"
+version = "1.0.0"
+description = "Lightweight hardware-accelerated live video wallpaper engine and manager for Linux X11 desktops"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+authors = [{ name = "Ramiz-22" }]
+keywords = ["linux", "wallpaper", "live-wallpaper", "mpv", "x11", "cinnamon", "gtk3", "webkit2gtk", "nvdec", "vaapi"]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Environment :: X11 Applications :: GTK",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Desktop Environment",
+  "Topic :: Multimedia :: Video :: Display",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/Ramiz-22/livewall"
+Repository = "https://github.com/Ramiz-22/livewall"
+Issues = "https://github.com/Ramiz-22/livewall/issues"
+
+[tool.setuptools.packages.find]
+include = ["livewall*"]
+
+[tool.setuptools.package-data]
+livewall = ["ui/*"]

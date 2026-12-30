@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install lightweight test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-pil python3-xlib python3-psutil python3-gi python3-gi-cairo gir1.2-gtk-3.0
+
+      - name: Syntax-check Python sources
+        run: python3 -m compileall -q livewall tests bin/livewall bin/livewall-daemon
+
+      - name: Syntax-check shell scripts
+        run: bash -n install.sh uninstall.sh
+
+      - name: Validate SVG icon XML
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          ET.parse("assets/livewall.svg")
+          print("assets/livewall.svg is valid XML")
+          PY
+
+      - name: Check for stray hardcoded personal paths
+        run: |
+          if grep -rnE '/home/[a-zA-Z0-9_-]+' livewall bin assets install.sh uninstall.sh README.md; then
+            echo "Found hardcoded home directory path!"
+            exit 1
+          fi
+
+      - name: Run unit tests
+        run: python3 -m unittest discover -s tests -v

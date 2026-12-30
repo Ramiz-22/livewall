@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+dist/
+build/
+
+# Runtime & caches
+*.log
+*.sock
+*.pid
+.config-*.json
+.meta-*.json
+.tmp.*
+
+# Local media files (never commit videos)
+*.mp4
+*.mkv
+*.webm
+*.mov
+*.m4v
+*.avi
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db

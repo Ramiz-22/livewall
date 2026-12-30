@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""LiveWall CLI & Desktop launcher."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from livewall import __version__
+from livewall.ipc import is_daemon_running, send_command
+
+
+def ensure_daemon(timeout: float = 8.0) -> bool:
+    if is_daemon_running():
+        return True
+    daemon_bin = ROOT / "bin" / "livewall-daemon"
+    subprocess.Popen(
+        [str(daemon_bin)],
+        start_new_session=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        env=os.environ.copy(),
+    )
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if is_daemon_running():
+            return True
+        time.sleep(0.12)
+    return False
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        prog="livewall",
+        description="Lightweight hardware-accelerated live video wallpaper manager for X11",
+    )
+    parser.add_argument("-V", "--version", action="version", version=f"LiveWall {__version__}")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--daemon", action="store_true", help="Start background daemon only")
+    group.add_argument("--ui-only", action="store_true", help="Open UI (assumes daemon running)")
+    group.add_argument("--status", action="store_true", help="Print daemon status and telemetry as JSON")
+    group.add_argument("--restore-static", action="store_true", help="Restore original static desktop wallpaper")
+    group.add_argument("--next", action="store_true", help="Switch to next wallpaper")
+    group.add_argument("--prev", action="store_true", help="Switch to previous wallpaper")
+    group.add_argument("--random", action="store_true", help="Switch to random wallpaper")
+    group.add_argument("--toggle-pause", action="store_true", help="Toggle playback pause")
+    group.add_argument("--toggle-mute", action="store_true", help="Toggle audio mute")
+    group.add_argument("--quit", action="store_true", help="Stop the LiveWall daemon")
+    args = parser.parse_args()
+
+    if args.daemon:
+        if is_daemon_running():
+            return 0
+        from livewall.daemon import main as daemon_main
+        return daemon_main()
+
+    if args.status:
+        if not is_daemon_running():
+            print(json.dumps({"running": False}))
+            return 1
+        st = send_command("get_state")
+        tel = send_command("get_telemetry")
+        print(json.dumps({"running": True, "state": st, "telemetry": tel}, indent=2))
+        return 0
+
+    if args.restore_static:
+        if is_daemon_running():
+            res = send_command("restore_static_wallpaper")
+            return 0 if res.get("ok") else 1
+        from livewall.config import ConfigStore
+        from livewall.wallpaper_window import set_static_bg_uri
+        orig = ConfigStore().get("original_static_wallpaper")
+        if orig and "livewall/static_wallpaper" not in orig:
+            return 0 if set_static_bg_uri(orig) else 1
+        return 0
+
+    if args.quit:
+        if is_daemon_running():
+            send_command("quit")
+        return 0
+
+    for flag, cmd in (
+        (args.next, "next"),
+        (args.prev, "prev"),
+        (args.random, "random"),
+        (args.toggle_pause, "toggle_pause"),
+        (args.toggle_mute, "toggle_mute"),
+    ):
+        if flag:
+            if not ensure_daemon():
+                print("LiveWall daemon failed to start.", file=sys.stderr)
+                return 1
+            send_command(cmd)
+            return 0
+
+    if not args.ui_only:
+        if not ensure_daemon():
+            print("LiveWall daemon failed to start. Check ~/.cache/livewall/livewall.log", file=sys.stderr)
+            return 1
+
+    from livewall.ui_window import main as ui_main
+    return ui_main()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
