@@ -895,6 +895,7 @@ h1 {
 
 .segmented {
   display: inline-flex;
+  gap: 2px;
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -906,18 +907,25 @@ h1 {
   height: 26px;
   padding: 0 11px;
   background: transparent;
-  border: none;
+  border: 1px solid transparent;
   border-radius: 4px;
   color: var(--text-secondary);
   font: inherit;
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
+  transition: background 110ms ease, border-color 110ms ease, color 110ms ease;
+}
+
+.segmented button:hover:not(.is-active) {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.05);
 }
 
 .segmented button.is-active {
-  background: var(--elevated);
-  color: var(--text);
+  background: var(--accent-soft);
+  border-color: var(--accent-ring);
+  color: #dbeafe;
 }
 
 .switch {

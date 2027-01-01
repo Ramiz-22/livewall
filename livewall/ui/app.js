@@ -34,6 +34,19 @@
     });
   }
 
+  function applyAppState(data) {
+    if (!data || typeof data !== "object") return;
+    state.app = data;
+    if (data.brightness && Date.now() > state.brightDragUntil) {
+      state.brightness = data.brightness;
+    }
+    renderDock();
+    renderBrightness();
+    renderEngineChip();
+    renderSettingsValues();
+    updateActiveCardBadges();
+  }
+
   window.__livewallDispatch = (msg) => {
     if (!msg || typeof msg !== "object") return;
     if (msg.kind === "reply") {
@@ -45,15 +58,7 @@
     } else if (msg.kind === "event") {
       const { event, data } = msg.payload;
       if (event === "state") {
-        state.app = data;
-        if (data && data.brightness && Date.now() > state.brightDragUntil) {
-          state.brightness = data.brightness;
-        }
-        renderDock();
-        renderBrightness();
-        renderEngineChip();
-        renderSettingsValues();
-        updateActiveCardBadges();
+        applyAppState(data);
       } else if (event === "brightness") {
         if (Date.now() > state.brightDragUntil) {
           state.brightness = data;
@@ -518,12 +523,39 @@
     });
   }
 
+  function renderPerfDescriptions(profile, fpsCap) {
+    const descEl = el("perf-profile-desc");
+    const fpsDescEl = el("fps-cap-desc");
+    const cap = Number(fpsCap || 0);
+    if (descEl) {
+      if (profile === "eco") {
+        const effCap = cap > 0 ? Math.min(cap, 30) : 30;
+        descEl.textContent = `Power-saving · Bilinear scaling · Capped at ${effCap} FPS · No dither/deband`;
+      } else if (profile === "ultra") {
+        descEl.textContent = "Maximum quality · Spline36 / EWA-Lanczos scaling · Fruit dither & deband";
+      } else {
+        descEl.textContent = "Crisp & light · Bicubic / Mitchell scaling · Respects FPS Cap";
+      }
+    }
+    if (fpsDescEl) {
+      if (profile === "eco") {
+        fpsDescEl.textContent =
+          cap > 30
+            ? `Active limit: 30 FPS (Eco overrides ${cap} FPS to save GPU)`
+            : "Cap high-FPS videos to reduce GPU load (Eco caps to 30 FPS)";
+      } else {
+        fpsDescEl.textContent = "Cap 4K 60fps videos to reduce GPU load (Eco caps to 30 FPS)";
+      }
+    }
+  }
+
   function renderSettingsValues() {
     const app = state.app;
     if (!app) return;
     setSegmented("seg-fit", app.fit_mode);
     setSegmented("seg-pause-mode", app.smart_pause_mode);
     setSegmented("seg-perf", app.perf_profile);
+    renderPerfDescriptions(app.perf_profile, app.fps_cap);
 
     el("set-speed").value = String(app.speed);
     el("set-loop").checked = !!app.loop;
@@ -558,7 +590,18 @@
       const t = await rpc("get_telemetry");
       el("tel-hwdec").textContent = (t.hwdec || "none").toUpperCase();
       el("tel-res").textContent = t.width && t.height ? `${t.width}×${t.height}` : "—";
-      el("tel-fps").textContent = t.fps ? `${t.fps}` : t.paused ? "Paused" : "—";
+      const effCap = Number(t.effective_fps_cap || 0);
+      const fpsEl = el("tel-fps");
+      if (t.paused) {
+        fpsEl.textContent = effCap > 0 ? `Paused (≤${effCap})` : "Paused";
+      } else if (t.fps) {
+        fpsEl.textContent = effCap > 0 ? `${t.fps} (≤${effCap})` : `${t.fps}`;
+      } else {
+        fpsEl.textContent = "—";
+      }
+      if (t.scale) {
+        fpsEl.title = `Profile: ${t.profile || "balanced"} · Scale: ${t.scale} · Dither: ${t.dither || "no"} · Deband: ${t.deband || "no"}`;
+      }
       el("tel-drop").textContent = String(t.dropped_frames || 0);
       el("tel-ram").textContent = `${t.daemon_rss_mb || 0} MB`;
       el("tel-cpu").textContent = `${t.daemon_cpu_pct || 0}%`;
@@ -857,7 +900,17 @@
   }
 
   function patchSetting(patch) {
-    return rpc("update_settings", { patch }).catch((err) => showToast(err.message, "error"));
+    return rpc("update_settings", { patch })
+      .then((updated) => {
+        if (updated && typeof updated === "object" && "perf_profile" in updated) {
+          applyAppState(updated);
+        }
+        return updated;
+      })
+      .catch((err) => {
+        renderSettingsValues();
+        showToast(err.message, "error");
+      });
   }
 
   function bindEvents() {
@@ -1020,14 +1073,25 @@
 
     // Segmented controls
     document.querySelectorAll("#seg-fit button").forEach((b) => {
-      b.onclick = () => patchSetting({ fit_mode: b.dataset.value });
+      b.onclick = () => {
+        setSegmented("seg-fit", b.dataset.value);
+        patchSetting({ fit_mode: b.dataset.value });
+      };
     });
     document.querySelectorAll("#seg-pause-mode button").forEach((b) => {
-      b.onclick = () => patchSetting({ smart_pause_mode: b.dataset.value });
+      b.onclick = () => {
+        setSegmented("seg-pause-mode", b.dataset.value);
+        patchSetting({ smart_pause_mode: b.dataset.value });
+      };
     });
     document.querySelectorAll("#seg-perf button").forEach((b) => {
-      b.onclick = () => {
-        patchSetting({ perf_profile: b.dataset.value });
+      b.onclick = async () => {
+        const val = b.dataset.value;
+        setSegmented("seg-perf", val);
+        renderPerfDescriptions(val, state.app ? state.app.fps_cap : 0);
+        await patchSetting({ perf_profile: val });
+        pollTelemetry();
+        setTimeout(pollTelemetry, 300);
         showToast(`Performance profile: ${b.textContent}`);
       };
     });
@@ -1057,8 +1121,14 @@
       showToast("Syncing static blurred wallpaper…");
     };
 
-    el("set-hwdec").onchange = (e) => patchSetting({ hwdec: e.target.value });
-    el("set-fps-cap").onchange = (e) => patchSetting({ fps_cap: Number(e.target.value) });
+    el("set-hwdec").onchange = async (e) => {
+      await patchSetting({ hwdec: e.target.value });
+      pollTelemetry();
+    };
+    el("set-fps-cap").onchange = async (e) => {
+      await patchSetting({ fps_cap: Number(e.target.value) });
+      pollTelemetry();
+    };
     el("set-autostart").onchange = (e) => patchSetting({ autostart: e.target.checked });
     el("set-tray").onchange = (e) => patchSetting({ show_tray: e.target.checked });
     el("btn-quit-engine").onclick = () => rpc("quit").then(() => window.close());

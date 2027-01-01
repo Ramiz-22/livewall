@@ -84,6 +84,40 @@ def resolve_hwdec_string(hwdec_mode: str) -> str:
     return "nvdec,vaapi,nvdec-copy,vaapi-copy,auto-safe"
 
 
+def compute_performance_settings(profile: str, fps_cap: int) -> dict[str, Any]:
+    """Resolve distinct libmpv scaling, dither, deband, and effective FPS cap for a profile."""
+    cap = max(0, int(fps_cap or 0))
+    if profile == "eco":
+        return {
+            "profile": "eco",
+            "scale": "bilinear",
+            "cscale": "bilinear",
+            "dscale": "bilinear",
+            "dither": "no",
+            "deband": "no",
+            "effective_fps": min(cap, 30) if cap > 0 else 30,
+        }
+    if profile == "ultra":
+        return {
+            "profile": "ultra",
+            "scale": "spline36",
+            "cscale": "spline36",
+            "dscale": "ewa_lanczos",
+            "dither": "fruit",
+            "deband": "yes",
+            "effective_fps": cap,
+        }
+    return {
+        "profile": "balanced",
+        "scale": "bicubic",
+        "cscale": "bilinear",
+        "dscale": "mitchell",
+        "dither": "no",
+        "deband": "no",
+        "effective_fps": cap,
+    }
+
+
 class MpvEngine:
     """Controls a libmpv2 playback instance embedded inside an X11 window ID."""
 
@@ -109,6 +143,10 @@ class MpvEngine:
         self._wid = int(wid)
         self._last_profile = "balanced"
         self._last_fps_cap = 0
+        self._last_effective_fps = 0
+        self._last_scale = "bicubic"
+        self._last_dither = "no"
+        self._last_deband = "no"
 
         ctx = self._lib.mpv_create()
         if not ctx:
@@ -271,31 +309,23 @@ class MpvEngine:
             self.set_property("panscan", "0.0")
 
     def apply_performance(self, profile: str, hwdec: str, fps_cap: int) -> None:
-        self._last_profile = profile
+        resolved = compute_performance_settings(profile, fps_cap)
+        self._last_profile = resolved["profile"]
         self._last_fps_cap = int(fps_cap or 0)
+        self._last_effective_fps = resolved["effective_fps"]
+        self._last_scale = resolved["scale"]
+        self._last_dither = resolved["dither"]
+        self._last_deband = resolved["deband"]
+
         self.set_property("hwdec", resolve_hwdec_string(hwdec))
+        self.set_property("scale", resolved["scale"])
+        self.set_property("cscale", resolved["cscale"])
+        self.set_property("dscale", resolved["dscale"])
+        self.set_property("dither", resolved["dither"])
+        self.set_property("deband", resolved["deband"])
 
-        if profile == "eco":
-            self.set_property("scale", "bilinear")
-            self.set_property("cscale", "bilinear")
-            self.set_property("dscale", "bilinear")
-            self.set_property("dither", "no")
-            effective_fps = self._last_fps_cap if self._last_fps_cap > 0 else 30
-        elif profile == "ultra":
-            self.set_property("scale", "spline36")
-            self.set_property("cscale", "spline36")
-            self.set_property("dscale", "ewa_lanczos")
-            self.set_property("dither", "fruit")
-            effective_fps = self._last_fps_cap
-        else:  # balanced — low VRAM/GPU overhead on 1080p display
-            self.set_property("scale", "bilinear")
-            self.set_property("cscale", "bilinear")
-            self.set_property("dscale", "bilinear")
-            self.set_property("dither", "no")
-            effective_fps = self._last_fps_cap
-
-        if effective_fps > 0:
-            self.set_property("vf", f"fps={effective_fps}")
+        if resolved["effective_fps"] > 0:
+            self.set_property("vf", f"fps={resolved['effective_fps']}")
         else:
             self.set_property("vf", "")
 
@@ -331,6 +361,10 @@ class MpvEngine:
             "vo": vo,
             "profile": self._last_profile,
             "fps_cap": self._last_fps_cap,
+            "effective_fps_cap": self._last_effective_fps,
+            "scale": self._last_scale,
+            "dither": self._last_dither,
+            "deband": self._last_deband,
         }
 
     def close(self) -> None:

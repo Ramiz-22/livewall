@@ -191,31 +191,35 @@ def subscribe_events(
     stop_event: threading.Event,
     socket_path: Path | None = None,
 ) -> None:
-    """Blocking loop reading daemon events until stop_event is set or socket closes."""
+    """Blocking loop reading daemon events, reconnecting automatically if daemon restarts."""
     path = socket_path or SOCKET_PATH
-    try:
-        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
-            s.settimeout(1.0)
-            s.connect(str(path))
-            s.sendall((json.dumps({"cmd": "subscribe"}) + "\n").encode("utf-8"))
-            fh = s.makefile("r", encoding="utf-8")
-            ack = fh.readline()
-            if not ack:
-                return
-            while not stop_event.is_set():
-                try:
-                    line = fh.readline()
-                except socket.timeout:
+    while not stop_event.is_set():
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+                s.settimeout(1.0)
+                s.connect(str(path))
+                s.sendall((json.dumps({"cmd": "subscribe"}) + "\n").encode("utf-8"))
+                fh = s.makefile("r", encoding="utf-8")
+                ack = fh.readline()
+                if not ack:
+                    stop_event.wait(1.0)
                     continue
-                if not line:
-                    break
-                try:
-                    msg = json.loads(line)
-                    ev = msg.get("event")
-                    data = msg.get("data") or {}
-                    if ev:
-                        on_event(str(ev), data)
-                except json.JSONDecodeError:
-                    continue
-    except OSError:
-        return
+                while not stop_event.is_set():
+                    try:
+                        line = fh.readline()
+                    except socket.timeout:
+                        continue
+                    if not line:
+                        break
+                    try:
+                        msg = json.loads(line)
+                        ev = msg.get("event")
+                        data = msg.get("data") or {}
+                        if ev:
+                            on_event(str(ev), data)
+                    except json.JSONDecodeError:
+                        continue
+        except OSError:
+            pass
+        if not stop_event.is_set():
+            stop_event.wait(1.0)
